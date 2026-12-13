@@ -2,6 +2,7 @@ package com.assistant.voicehelper.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.app.AlertDialog
+import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -29,23 +30,29 @@ class AssistantAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        instance = this
-        _isConnected.value = true
+        try {
+            instance = this
+            _isConnected.value = true
+        } catch (_: Exception) {
+            _isConnected.value = false
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) {
-            val root = rootInActiveWindow ?: return
-            val elements = ScreenNodeParser.extractVisibleElements(root)
-            _lastScreenSummary.value = ScreenNodeParser.formatReadableSummary(elements)
+        try {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val root = rootInActiveWindow ?: return
+                val elements = ScreenNodeParser.extractVisibleElements(root)
+                _lastScreenSummary.value = ScreenNodeParser.formatReadableSummary(elements)
+            }
+        } catch (_: Exception) {
+            // স্ক্রিন নোড পড়ার সময় কোনো ত্রুটি এলে সার্ভিস যেন ক্র্যাশ না করে
         }
     }
 
     override fun onInterrupt() {
-        // সার্ভিস বাধাগ্রস্ত হলে চলমান TTS বা অ্যাকশন থামাতে পারেন
+        // সার্ভিস বাধাগ্রস্ত হলে চলমান কাজ থামানো যায়
     }
 
     override fun onDestroy() {
@@ -54,17 +61,15 @@ class AssistantAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /**
-     * সক্রিয় স্ক্রিনের সকল পাঠযোগ্য লেখা ও বাটনের বিবরণ সংগ্রহ করে।
-     */
     fun readCurrentScreenElements(): List<ScreenElement> {
-        val root = rootInActiveWindow ?: return emptyList()
-        return ScreenNodeParser.extractVisibleElements(root)
+        return try {
+            val root = rootInActiveWindow ?: return emptyList()
+            ScreenNodeParser.extractVisibleElements(root)
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
-    /**
-     * ব্যবহারকারীর স্পষ্ট অনুমতি সাপেক্ষে লক্ষ্য বাটনে ক্লিক বা গ্লোবাল নেভিগেশন চালায়।
-     */
     fun executeActionWithConsent(
         action: AssistantAction,
         onPromptVoice: (String) -> Unit,
@@ -160,7 +165,8 @@ class AssistantAccessibilityService : AccessibilityService() {
         onPromptVoice(message)
 
         try {
-            val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            val themedContext = ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            val dialog = AlertDialog.Builder(themedContext)
                 .setTitle(title)
                 .setMessage(message)
                 .setCancelable(true)
@@ -168,11 +174,14 @@ class AssistantAccessibilityService : AccessibilityService() {
                 .setNegativeButton("বাতিল", null)
                 .create()
 
-            // TYPE_ACCESSIBILITY_OVERLAY ব্যবহার করায় আলাদা SYSTEM_ALERT_WINDOW পারমিশন ছাড়াই ওভারলে ডায়ালগ দেখানো যায়
             dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
             dialog.show()
-        } catch (e: Exception) {
-            // যদি কোনো ডিভাইসে ওভারলে ডায়ালগ ব্লক হয়, নিরাপদ থাকতে স্বয়ংক্রিয় ক্লিক বন্ধ রাখা হয়েছে
+        } catch (_: Exception) {
+            onResultFallback(onPromptVoice)
         }
+    }
+
+    private fun onResultFallback(onPromptVoice: (String) -> Unit) {
+        onPromptVoice("ডায়ালগ দেখানো যায়নি।")
     }
 }
