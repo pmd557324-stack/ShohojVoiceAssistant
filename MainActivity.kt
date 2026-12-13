@@ -4,10 +4,16 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.Gravity
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -20,7 +26,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var voiceManager: VoiceAssistantManager
+    private var voiceManager: VoiceAssistantManager? = null
     private lateinit var tvStatus: TextView
     private lateinit var tvTranscript: TextView
     private lateinit var tvScreenPreview: TextView
@@ -32,7 +38,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            voiceManager.startListening()
+            voiceManager?.startListening()
         } else {
             tvStatus.text = "ভয়েস কমান্ডের জন্য মাইক্রোফোন অনুমতি প্রয়োজন।"
         }
@@ -40,34 +46,132 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        tvStatus = findViewById(R.id.tvStatus)
-        tvTranscript = findViewById(R.id.tvTranscript)
-        tvScreenPreview = findViewById(R.id.tvScreenPreview)
-        btnVoiceCommand = findViewById(R.id.btnVoiceCommand)
-        btnEnableAccessibility = findViewById(R.id.btnEnableAccessibility)
-        btnReadScreen = findViewById(R.id.btnReadScreen)
+        val scrollView = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#F5F7FA"))
+        }
 
-        voiceManager = VoiceAssistantManager(
-            context = this,
-            onTranscriptReady = { spokenText ->
-                runOnUiThread {
-                    tvTranscript.text = "আপনি বলেছেন: $spokenText"
-                    handleSpokenCommand(spokenText)
-                }
-            },
-            onListeningStateChanged = { listening ->
-                runOnUiThread {
-                    btnVoiceCommand.text = if (listening) "শুনছি..." else "ভয়েস কমান্ড দিন"
-                }
-            },
-            onErrorMessage = { error ->
-                runOnUiThread {
-                    tvStatus.text = error
-                }
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(44, 56, 44, 56)
+        }
+
+        val headerText = TextView(this).apply {
+            text = "Shohoj Voice Assistant"
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#111827"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 24)
+        }
+
+        tvStatus = TextView(this).apply {
+            text = "স্ট্যাটাস লোড হচ্ছে..."
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#1F2937"))
+            gravity = Gravity.CENTER
+            setPadding(28, 24, 28, 24)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.parseColor("#E5E7EB"))
             }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        tvTranscript = TextView(this).apply {
+            text = "কথা বললে এখানে লেখা দেখাবে।"
+            textSize = 15f
+            setTextColor(Color.parseColor("#111827"))
+            setPadding(24, 20, 24, 20)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.WHITE)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 20
+            }
+        }
+
+        tvScreenPreview = TextView(this).apply {
+            text = "স্ক্রিন বা কমান্ডের ফলাফল এখানে দেখাবে।"
+            textSize = 14f
+            setTextColor(Color.parseColor("#374151"))
+            setPadding(24, 20, 24, 20)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.WHITE)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 20
+            }
+        }
+
+        btnEnableAccessibility = createStyledButton(
+            label = "Accessibility চালু করুন",
+            bgColor = "#2563EB",
+            textColor = Color.WHITE,
+            topMargin = 28
         )
+
+        btnVoiceCommand = createStyledButton(
+            label = "ভয়েস কমান্ড দিন",
+            bgColor = "#059669",
+            textColor = Color.WHITE,
+            topMargin = 16
+        )
+
+        btnReadScreen = createStyledButton(
+            label = "স্ক্রিন পড়ে শোনাও",
+            bgColor = "#E5E7EB",
+            textColor = Color.parseColor("#111827"),
+            topMargin = 16
+        )
+
+        rootLayout.addView(headerText)
+        rootLayout.addView(tvStatus)
+        rootLayout.addView(tvTranscript)
+        rootLayout.addView(tvScreenPreview)
+        rootLayout.addView(btnEnableAccessibility)
+        rootLayout.addView(btnVoiceCommand)
+        rootLayout.addView(btnReadScreen)
+
+        scrollView.addView(rootLayout)
+        setContentView(scrollView)
+
+        try {
+            voiceManager = VoiceAssistantManager(
+                context = this,
+                onTranscriptReady = { spokenText ->
+                    runOnUiThread {
+                        tvTranscript.text = "আপনি বলেছেন: $spokenText"
+                        handleSpokenCommand(spokenText)
+                    }
+                },
+                onListeningStateChanged = { listening ->
+                    runOnUiThread {
+                        btnVoiceCommand.text = if (listening) "শুনছি..." else "ভয়েস কমান্ড দিন"
+                    }
+                },
+                onErrorMessage = { error ->
+                    runOnUiThread {
+                        tvStatus.text = error
+                    }
+                }
+            )
+        } catch (e: Exception) {
+            tvStatus.text = "ভয়েস ম্যানেজার চালু করতে সমস্যা: ${e.message}"
+        }
 
         btnVoiceCommand.setOnClickListener {
             ensureMicPermissionAndListen()
@@ -92,6 +196,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun createStyledButton(
+        label: String,
+        bgColor: String,
+        textColor: Int,
+        topMargin: Int
+    ): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 15f
+            setTextColor(textColor)
+            setPadding(32, 26, 32, 26)
+            background = GradientDrawable().apply {
+                cornerRadius = 22f
+                setColor(Color.parseColor(bgColor))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                this.topMargin = topMargin
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         val enabled = isAccessibilityServiceEnabled()
@@ -106,7 +234,7 @@ class MainActivity : AppCompatActivity() {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (granted) {
-            voiceManager.startListening()
+            voiceManager?.startListening()
         } else {
             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -117,18 +245,18 @@ class MainActivity : AppCompatActivity() {
         if (service == null) {
             val msg = "দয়া করে প্রথমে Accessibility সার্ভিস চালু করুন।"
             tvStatus.text = msg
-            voiceManager.speak(msg)
+            voiceManager?.speak(msg)
             return
         }
 
-        val action = voiceManager.parseCommand(spokenText)
+        val action = voiceManager?.parseCommand(spokenText) ?: return
         service.executeActionWithConsent(
             action = action,
-            onPromptVoice = { prompt -> voiceManager.speak(prompt) },
+            onPromptVoice = { prompt -> voiceManager?.speak(prompt) },
             onResult = { _, feedback ->
                 runOnUiThread {
                     tvScreenPreview.text = feedback
-                    voiceManager.speak(feedback)
+                    voiceManager?.speak(feedback)
                 }
             }
         )
@@ -165,7 +293,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        voiceManager.release()
+        voiceManager?.release()
         super.onDestroy()
     }
 }
